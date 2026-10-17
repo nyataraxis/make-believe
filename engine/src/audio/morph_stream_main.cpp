@@ -6,15 +6,20 @@
 #include <string>
 
 int main(int argc, char** argv) {
-    const bool fixed = argc == 7 && std::string(argv[3]) == "--fixed";
-    const bool preset = argc == 6 && std::string(argv[3]) == "--preset";
+    const bool recording = argc >= 3 && std::string(argv[argc - 2]) == "--record";
+    const auto argument_count = recording ? argc - 2 : argc;
+    const bool fixed = argument_count == 7 && std::string(argv[3]) == "--fixed";
+    const bool preset = argument_count == 6 && std::string(argv[3]) == "--preset";
     if (!fixed && !preset) {
-        std::cerr << "usage: morph_stream <capture-id> <render-id> --fixed <pitch-ratio> <formant-ratio> <seconds>\n"
-                     "       morph_stream <capture-id> <render-id> --preset <preset.vmp> <seconds>\n";
+        std::cerr << "usage: morph_stream <capture-id> <render-id> --fixed <pitch-ratio> <formant-ratio> <seconds> [--record output.wav]\n"
+                     "       morph_stream <capture-id> <render-id> --preset <preset.vmp> <seconds> [--record output.wav]\n";
         return 2;
     }
     try {
         make_believe::DiagnosticStreamSpec spec;
+        if (recording) {
+            spec.recording_path = argv[argc - 1];
+        }
         spec.input_id = std::wstring(argv[1], argv[1] + std::string(argv[1]).size());
         spec.output_id = std::wstring(argv[2], argv[2] + std::string(argv[2]).size());
         if (fixed) {
@@ -37,7 +42,18 @@ int main(int argc, char** argv) {
                   << " limited_input_samples=" << stats.limited_input_samples
                   << " nonfinite_output_samples=" << stats.nonfinite_output_samples
                   << " limited_output_samples=" << stats.limited_output_samples
-                  << " algorithmic_delay_ms=" << stats.algorithmic_delay_ms << '\n';
+                  << " algorithmic_delay_ms=" << stats.algorithmic_delay_ms
+                  << " first_packet_capture_discontinuities=" << stats.first_packet_capture_discontinuities
+                  << " later_capture_discontinuities="
+                  << (stats.capture_discontinuities - stats.first_packet_capture_discontinuities)
+                  << " output_underrun_events=" << stats.output_underrun_events
+                  << " first_output_underrun_ms=" << stats.first_output_underrun_ms
+                  << " last_output_underrun_ms=" << stats.last_output_underrun_ms
+                  << " recorded_frames=" << stats.recorded_frames
+                  << " recording_dropped_frames=" << stats.recording_dropped_frames << '\n';
+        if (spec.recording_path) {
+            std::cout << "recording_path=" << spec.recording_path->string() << '\n';
+        }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
         return 1;

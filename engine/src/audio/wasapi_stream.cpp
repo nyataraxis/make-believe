@@ -1,6 +1,7 @@
 #include "make_believe/wasapi_stream.hpp"
 
 #include "make_believe/audio_ring.hpp"
+#include "make_believe/diagnostic_recording.hpp"
 #include "make_believe/realtime_morph_processor.hpp"
 
 #include <algorithm>
@@ -137,6 +138,7 @@ private:
 };
 
 struct SharedState {
+    std::optional<DiagnosticRecording> recording;
     SpscAudioRing input{8192};
     SpscAudioRing output{8192};
     std::atomic<bool> stop{false};
@@ -147,6 +149,10 @@ struct SharedState {
     std::atomic<std::uint64_t> output_underrun{0};
     std::atomic<std::uint64_t> startup_silence{0};
     std::atomic<std::uint64_t> discontinuities{0};
+    std::atomic<std::uint64_t> first_packet_discontinuities{0};
+    std::atomic<std::uint64_t> output_underrun_events{0};
+    std::atomic<double> first_output_underrun_ms{-1.0};
+    std::atomic<double> last_output_underrun_ms{-1.0};
     std::atomic<std::uint64_t> nonfinite_input{0};
     std::atomic<std::uint64_t> limited_input{0};
     std::atomic<std::uint64_t> nonfinite_output{0};
@@ -175,6 +181,7 @@ void capture_loop(SharedState& state, const std::wstring& endpoint_id) {
         ComApartment apartment;
         AudioClient device(endpoint_id, true);
         std::vector<float> mono(device.buffer_frames());
+        bool first_packet = true;
         device.start();
         while (!state.stop.load()) {
             if (!device.wait()) {
@@ -190,6 +197,12 @@ void capture_loop(SharedState& state, const std::wstring& endpoint_id) {
                                 "IAudioCaptureClient::GetBuffer");
                 if (flags & AUDCLNT_BUFFERFLAGS_DATA_DISCONTINUITY) {
                     state.discontinuities.fetch_add(1);
+                    if (first_packet) {
+                        state.first_packet_discontinuities.fetch_add(1);
+                    }
+                }
+                if (frames > 0) {
+                    first_packet = false;
                 }
                 const auto* samples = reinterpret_cast<const float*>(bytes);
                 for (UINT32 index = 0; index < frames; ++index) {
@@ -263,6 +276,7 @@ void render_loop(SharedState& state, const std::wstring& endpoint_id) {
         std::vector<float> mono(device.buffer_frames());
         DriftCompensatedReader reader(state.output, 1024);
         device.start();
+        const auto render_started_at = std::chrono::steady_clock::now();
         while (!state.stop.load()) {
             if (!device.wait()) {
                 continue;
@@ -283,9 +297,21 @@ void render_loop(SharedState& state, const std::wstring& endpoint_id) {
                 }
             }
             require_success(device.render()->ReleaseBuffer(frames, 0), "IAudioRenderClient::ReleaseBuffer");
+            if (state.recording) {
+                state.recording->append(mono.data(), frames);
+            }
             state.rendered.fetch_add(frames);
             if (reader.ever_started()) {
-                state.output_underrun.fetch_add(frames - available);
+                const auto missing_frames = frames - available;
+                state.output_underrun.fetch_add(missing_frames);
+                if (missing_frames > 0) {
+                    const auto elapsed_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - render_started_at).count();
+                    if (state.output_underrun_events.fetch_add(1) == 0) {
+                        state.first_output_underrun_ms.store(elapsed_ms);
+                    }
+                    state.last_output_underrun_ms.store(elapsed_ms);
+                }
             } else {
                 state.startup_silence.fetch_add(frames - available);
             }
@@ -304,6 +330,9 @@ StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec) {
         throw std::invalid_argument("invalid diagnostic stream specification");
     }
     SharedState state;
+    if (spec.recording_path) {
+        state.recording.emplace(*spec.recording_path, (spec.seconds + 1ull) * 48000);
+    }
     state.input_ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (state.input_ready == nullptr) {
         throw std::runtime_error("CreateEvent failed");
@@ -336,12 +365,19 @@ StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec) {
     if (!state.error.empty()) {
         throw std::runtime_error(state.error);
     }
+    if (state.recording) {
+        state.recording->finish();
+    }
     return {state.captured.load(), state.rendered.load(), state.processed.load(),
             state.input_overflow.load(), state.output_underrun.load(),
             state.startup_silence.load(), state.discontinuities.load(),
             state.nonfinite_input.load(), state.limited_input.load(),
             state.nonfinite_output.load(), state.limited_output.load(),
-            state.algorithmic_delay_ms.load()};
+            state.algorithmic_delay_ms.load(), state.first_packet_discontinuities.load(),
+            state.output_underrun_events.load(), state.first_output_underrun_ms.load(),
+            state.last_output_underrun_ms.load(),
+            state.recording ? state.recording->recorded_frames() : 0,
+            state.recording ? state.recording->dropped_frames() : 0};
 }
 
 }
