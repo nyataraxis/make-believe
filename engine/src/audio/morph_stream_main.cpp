@@ -6,19 +6,29 @@
 #include <string>
 
 int main(int argc, char** argv) {
-    const bool recording = argc >= 3 && std::string(argv[argc - 2]) == "--record";
-    const auto argument_count = recording ? argc - 2 : argc;
-    const bool fixed = argument_count == 7 && std::string(argv[3]) == "--fixed";
-    const bool preset = argument_count == 6 && std::string(argv[3]) == "--preset";
-    if (!fixed && !preset) {
-        std::cerr << "usage: morph_stream <capture-id> <render-id> --fixed <pitch-ratio> <formant-ratio> <seconds> [--record output.wav]\n"
-                     "       morph_stream <capture-id> <render-id> --preset <preset.vmp> <seconds> [--record output.wav]\n";
+    const bool fixed = argc >= 7 && std::string(argv[3]) == "--fixed";
+    const bool preset = argc >= 6 && std::string(argv[3]) == "--preset";
+    const auto option_start = fixed ? 7 : 6;
+    const auto print_usage = [] {
+        std::cerr << "usage: morph_stream <capture-id> <render-id> --fixed <pitch-ratio> <formant-ratio> <seconds> [--record output.wav] [--record-input input.wav]\n"
+                     "       morph_stream <capture-id> <render-id> --preset <preset.vmp> <seconds> [--record output.wav] [--record-input input.wav]\n";
+    };
+    if ((!fixed && !preset) || (argc - option_start) % 2 != 0) {
+        print_usage();
         return 2;
     }
     try {
         make_believe::DiagnosticStreamSpec spec;
-        if (recording) {
-            spec.recording_path = argv[argc - 1];
+        for (int index = option_start; index < argc; index += 2) {
+            const std::string option = argv[index];
+            if (option == "--record" && !spec.recording_path) {
+                spec.recording_path = argv[index + 1];
+            } else if (option == "--record-input" && !spec.input_recording_path) {
+                spec.input_recording_path = argv[index + 1];
+            } else {
+                print_usage();
+                return 2;
+            }
         }
         spec.input_id = std::wstring(argv[1], argv[1] + std::string(argv[1]).size());
         spec.output_id = std::wstring(argv[2], argv[2] + std::string(argv[2]).size());
@@ -50,9 +60,14 @@ int main(int argc, char** argv) {
                   << " first_output_underrun_ms=" << stats.first_output_underrun_ms
                   << " last_output_underrun_ms=" << stats.last_output_underrun_ms
                   << " recorded_frames=" << stats.recorded_frames
-                  << " recording_dropped_frames=" << stats.recording_dropped_frames << '\n';
+                  << " recording_dropped_frames=" << stats.recording_dropped_frames
+                  << " recorded_input_frames=" << stats.recorded_input_frames
+                  << " input_recording_dropped_frames=" << stats.input_recording_dropped_frames << '\n';
         if (spec.recording_path) {
             std::cout << "recording_path=" << spec.recording_path->string() << '\n';
+        }
+        if (spec.input_recording_path) {
+            std::cout << "input_recording_path=" << spec.input_recording_path->string() << '\n';
         }
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

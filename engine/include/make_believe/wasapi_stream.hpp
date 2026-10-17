@@ -15,6 +15,7 @@ struct DiagnosticStreamSpec {
     std::optional<std::filesystem::path> preset_path;
     unsigned seconds = 5;
     std::optional<std::filesystem::path> recording_path;
+    std::optional<std::filesystem::path> input_recording_path;
 };
 
 struct StreamStats {
@@ -36,6 +37,8 @@ struct StreamStats {
     double last_output_underrun_ms = -1.0;
     std::uint64_t recorded_frames = 0;
     std::uint64_t recording_dropped_frames = 0;
+    std::uint64_t recorded_input_frames = 0;
+    std::uint64_t input_recording_dropped_frames = 0;
 };
 
 StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec);

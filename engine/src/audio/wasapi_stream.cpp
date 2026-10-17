@@ -139,6 +139,7 @@ private:
 
 struct SharedState {
     std::optional<DiagnosticRecording> recording;
+    std::optional<DiagnosticRecording> input_recording;
     SpscAudioRing input{8192};
     SpscAudioRing output{8192};
     std::atomic<bool> stop{false};
@@ -220,6 +221,9 @@ void capture_loop(SharedState& state, const std::wstring& endpoint_id) {
                         mono[index] = std::clamp(mono[index], -1.0f, 1.0f);
                         state.limited_input.fetch_add(1);
                     }
+                }
+                if (state.input_recording) {
+                    state.input_recording->append(mono.data(), frames);
                 }
                 const auto written = state.input.push(mono.data(), frames);
                 state.captured.fetch_add(frames);
@@ -333,6 +337,9 @@ StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec) {
     if (spec.recording_path) {
         state.recording.emplace(*spec.recording_path, (spec.seconds + 1ull) * 48000);
     }
+    if (spec.input_recording_path) {
+        state.input_recording.emplace(*spec.input_recording_path, (spec.seconds + 1ull) * 48000);
+    }
     state.input_ready = CreateEventW(nullptr, FALSE, FALSE, nullptr);
     if (state.input_ready == nullptr) {
         throw std::runtime_error("CreateEvent failed");
@@ -368,6 +375,9 @@ StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec) {
     if (state.recording) {
         state.recording->finish();
     }
+    if (state.input_recording) {
+        state.input_recording->finish();
+    }
     return {state.captured.load(), state.rendered.load(), state.processed.load(),
             state.input_overflow.load(), state.output_underrun.load(),
             state.startup_silence.load(), state.discontinuities.load(),
@@ -377,7 +387,9 @@ StreamStats run_diagnostic_stream(const DiagnosticStreamSpec& spec) {
             state.output_underrun_events.load(), state.first_output_underrun_ms.load(),
             state.last_output_underrun_ms.load(),
             state.recording ? state.recording->recorded_frames() : 0,
-            state.recording ? state.recording->dropped_frames() : 0};
+            state.recording ? state.recording->dropped_frames() : 0,
+            state.input_recording ? state.input_recording->recorded_frames() : 0,
+            state.input_recording ? state.input_recording->dropped_frames() : 0};
 }
 
 }

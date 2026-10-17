@@ -43,7 +43,9 @@ The examples use the development checkout at `C:\work\make-believe`; for Visual 
 
 `--fixed <pitch-ratio> <formant-ratio> <seconds>` is a diagnostic alternative. Fixed pitch is deliberately not the normal speech strategy. Streams stop after 1–60 seconds and print captured/rendered frame counts, input overflow, output underrun, capture discontinuities, input/output nonfinite and clamp counts, and Rubber Band's reported algorithmic delay. Captured float samples are sanitized before they enter the DSP ring. The output reader applies bounded ±1000 ppm clock-drift compensation around a 1,024-frame target fill. The stream lacks device recovery, precisely aligned voiced/unvoiced blending, and safe live preset switching.
 
-Append `--record <output.wav>` to either mode to save the mono audio submitted to WASAPI, including startup silence and any underrun silence. The WAV is 48 kHz PCM16 for playback in ordinary audio applications; both render channels receive the same mono content. The process preallocates a bounded recording buffer before starting audio threads and converts/writes it after the timed session stops. No raw microphone file is saved. Recording is disabled when the flag is absent. Parent folders are created and an existing output file is never overwritten. Let the timer finish; forcibly terminating the process does not finalize the WAV.
+Append `--record <output.wav>` to either mode to save the mono audio submitted to WASAPI, including startup silence and any underrun silence. The WAV is 48 kHz PCM16 for playback in ordinary audio applications; both render channels receive the same mono content. The process preallocates a bounded recording buffer before starting audio threads and converts/writes it after the timed session stops. This flag alone does not save a dry microphone file. Recording is disabled when the flag is absent. Parent folders are created and an existing output file is never overwritten. Let the timer finish; forcibly terminating the process does not finalize the WAV.
+
+Add `--record-input <input.wav>` explicitly to also retain the unprocessed microphone signal after mono conversion and sample-safety checks, before pitch/formant processing. Both recording switches can be used independently or together in either order. Dry recording remains disabled unless requested. Each recording has its own bounded buffer and output file. The two files can have different startup offsets and are not an end-to-end latency measurement. Files are finalized independently: a successfully finalized WAV remains valid if the other file later fails to save.
 
 ```powershell
 & 'C:\work\make-believe\.cache\build-zig\morph_stream.exe' '<capture-id>' '<render-id>' --fixed 1.5 1.1 20 --record 'C:\work\make-believe\outputs\live-test-01.wav'
@@ -56,6 +58,14 @@ Invoke-Item 'C:\work\make-believe\outputs\live-test-01.wav'
 ```
 
 `recorded_frames` should match `rendered_frames`, with `recording_dropped_frames=0`. The WAV does not independently verify that another application can receive the virtual cable, or measure physical end-to-end latency.
+
+For a paired source/output comparison, use new filenames:
+
+```powershell
+& 'C:\work\make-believe\.cache\build-zig\morph_stream.exe' '<capture-id>' '<render-id>' --fixed 1.5 1.1 20 --record-input 'C:\work\make-believe\outputs\live-dry-02.wav' --record 'C:\work\make-believe\outputs\live-shifted-02.wav'
+```
+
+`recorded_input_frames` should match `captured_frames`, with `input_recording_dropped_frames=0`. This dry file enables comparisons of backend/window/formant choices using the same speech. The fixed test uses constant ratios and bypasses the preset's YIN tracker, pitch stabilization and quantile mapping. A 1.5 pitch ratio corresponds to about seven semitones; it does not quantize speech to notes. Personal calibration and perceptual tuning remain open.
 
 ### Manual first-run check
 
