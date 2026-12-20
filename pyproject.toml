@@ -15,7 +15,7 @@ dependencies = [
 
 [project.optional-dependencies]
 world = ["pyworld>=0.3.4"]
-dev = ["pytest>=8", "jsonschema>=4", "cmake>=3.27", "ninja>=1.11"]
+dev = ["pytest>=8", "jsonschema>=4", "cmake>=3.27", "ninja>=1.11", "mypy==2.5.0", "ruff==0.17.8", "ziglang==0.15.2"]
 
 [project.scripts]
 voiceprof = "voiceprof.cli:main"
@@ -28,3 +28,22 @@ where = ["profiler"]
 
 [tool.pytest.ini_options]
 testpaths = ["profiler/tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+# ANN401 and PGH reject `Any` and blanket ignore comments.
+select = ["E4", "E7", "E9", "F", "I", "B", "ANN401", "PGH"]
+
+[tool.mypy]
+strict = true
+files = ["profiler", "scripts"]
+mypy_path = "profiler"
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+# These packages ship no type information.
+module = ["jsonschema.*", "parselmouth.*", "pyworld.*", "scipy.*"]
+ignore_missing_imports = true

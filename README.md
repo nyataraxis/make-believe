@@ -8,11 +8,10 @@ The complete supplied design is in [docs/technical-design.md](docs/technical-des
 
 The first milestone builds source and target acoustic profiles from clean, mono WAV recordings, fits a morph preset, and renders offline comparisons. The separate native foundation includes a live diagnostic executable, but neither path has passed perceptual acceptance or live device validation.
 
-Use Python 3.11 or newer and `uv`. From the repository root:
+Set up the checkout with the commands in [AGENTS.md](AGENTS.md#commands). Then one command checks formatting, lint, types, the C++ build and all tests:
 
 ```powershell
-uv sync --extra dev --extra world --locked
-.\.venv\Scripts\python -m pytest profiler/tests
+.\.venv\Scripts\python scripts\check.py
 ```
 
 See [docs/phase-0.md](docs/phase-0.md) for input format and commands. The Python environment is locked in [uv.lock](uv.lock).
