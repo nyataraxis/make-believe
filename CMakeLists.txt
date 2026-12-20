@@ -81,3 +81,28 @@ if(WIN32)
         target_link_libraries(morph_stream PRIVATE wasapi_devices rubberband_morph_engine diagnostic_recording)
     endif()
 endif()
+
+option(STRICT_WARNINGS "Treat warnings in this project's own code as errors (Clang)" OFF)
+if(STRICT_WARNINGS)
+    get_property(own_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+    foreach(target IN LISTS own_targets)
+        get_target_property(type ${target} TYPE)
+        if(type MATCHES "LIBRARY|EXECUTABLE" AND NOT target STREQUAL "rubberband_single")
+            target_compile_options(${target} PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wsign-conversion -Werror)
+        endif()
+    endforeach()
+    # Files with number-conversion warnings from before the gate. Fix a file, then remove it; add none.
+    set_source_files_properties(
+        engine/benchmarks/offline_dsp_benchmark.cpp
+        engine/src/audio/morph_raw_main.cpp
+        engine/src/audio/wasapi_devices.cpp
+        engine/src/audio/wasapi_stream.cpp
+        engine/src/audio_ring.cpp
+        engine/src/pitch_mapper.cpp
+        engine/src/yin_tracker.cpp
+        engine/tests/compiled_preset_test.cpp
+        engine/tests/diagnostic_recording_test.cpp
+        engine/tests/rubberband_morph_engine_test.cpp
+        engine/tests/yin_tracker_test.cpp
+        PROPERTIES COMPILE_OPTIONS "-Wno-conversion;-Wno-sign-conversion")
+endif()

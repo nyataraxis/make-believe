@@ -1,0 +1,7 @@
+#!/bin/sh
+python="$(git rev-parse --show-toplevel)/.venv/Scripts/python.exe"
+if [ ! -x "$python" ]; then
+    echo "pre-push: no .venv in this checkout. Run the setup commands in AGENTS.md." >&2
+    exit 1
+fi
+exec "$python" scripts/check.py

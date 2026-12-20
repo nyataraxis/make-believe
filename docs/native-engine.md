@@ -4,7 +4,9 @@ Phase 1 currently contains a C++20 core with a YIN pitch tracker, causal pitch s
 
 ## Build
 
-The Windows build requires CMake, Visual Studio C++ build tools, and a Windows SDK. These commands use the Visual Studio generator:
+For development, `scripts/check.py` builds and tests everything with the Zig compiler from `.venv`, without Visual Studio; see [AGENTS.md](../AGENTS.md#commands). The programs land in `build/check/native/`.
+
+A Visual Studio build requires CMake, Visual Studio C++ build tools, and a Windows SDK:
 
 ```powershell
 cmake -S . -B build -A x64

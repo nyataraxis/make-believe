@@ -7,3 +7,11 @@ __pycache__/
 *.wav
 !fixtures/synthetic/*.wav
 outputs/
+/build*/
+/external/
+.env
+.env.*
+!.env.example
+.vs/
+.vscode/
+.idea/
